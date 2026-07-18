@@ -1,4 +1,4 @@
-ARG BUILD_FROM=python:3.13-slim
+ARG BUILD_FROM=python:3.14-slim
 
 FROM ${BUILD_FROM}
 
