@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def _compose_image_tag(name):
     text = (ROOT / name).read_text(encoding="utf-8")
-    m = re.search(r"image:\s*ghcr\.io/\S+:(\S+)", text)
+    m = re.search(r"image:\s*ghcr\.io/[^:\s]+:([^@\s]+)", text)
     assert m, f"no ghcr.io image tag found in {name}"
     return m.group(1)
 
