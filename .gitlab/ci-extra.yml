@@ -1,0 +1,19 @@
+# Projekteigene Zusatzjobs zum zentralen CI/CD-Standard.
+#
+# Der Standard uebernimmt Secret-Scanning, ruff, Versions-Pinning und die
+# Commit-Konvention. Hier bleibt nur die Testsuite — sie braucht die
+# Projektabhaengigkeiten und kann deshalb nicht generisch laufen.
+#
+# Diese Datei darf Jobs HINZUFUEGEN — sie darf keinen zentralen Job abschalten
+# oder abschwaechen.
+
+pytest:
+  stage: scan
+  image: "python:3.14-slim@sha256:a7fb1e634c4a578f9e0bd6327f11a3cde11b7a9395f48e24360c0988bcc5c2bc"
+  before_script:
+    - pip install --no-cache-dir -r requirements-dev.txt
+  script:
+    - python -m pytest
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
