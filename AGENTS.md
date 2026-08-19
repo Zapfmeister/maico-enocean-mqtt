@@ -1,4 +1,4 @@
-<!-- ciguard:beitragsregeln v3 — zentral gepflegt, nicht lokal ändern -->
+<!-- ciguard:beitragsregeln v4 — zentral gepflegt, nicht lokal ändern -->
 
 ## Beitragsregeln
 
@@ -50,6 +50,10 @@ sei eine Ausnahme, fragt vorher.
 ### Wie ein Beitrag aussieht
 
 * Keine direkten Commits auf den Default-Branch. Alles über Merge-Requests.
+  **Eine Ausnahme, und nur diese:** der erste Commit eines neu angelegten
+  Repos. Dort gibt es noch keinen zweiten Branch, gegen den ein Merge-Request
+  laufen könnte — der Default-Branch entsteht mit diesem Commit. Ab dem
+  zweiten gilt die Regel ohne Abstriche.
 * Conventional Commits, ein Commit je logischer Änderung.
 * Keine `Co-Authored-By`-Zeilen und keine Werkzeug-Trailer in Commit-Messages.
 * Gemergt wird, wenn die Pipeline grün ist und das Review abgeschlossen —
