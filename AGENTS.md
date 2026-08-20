@@ -1,4 +1,4 @@
-<!-- ciguard:beitragsregeln v4 — zentral gepflegt, nicht lokal ändern -->
+<!-- ciguard:beitragsregeln v5 — zentral gepflegt, nicht lokal ändern -->
 
 ## Beitragsregeln
 
@@ -86,8 +86,9 @@ Testfragen. Keine fragt nach Sinn; alle sind an Tatsachen zu beantworten:
 2. **Reicht es über den eigenen Auftrag hinaus?** Andere Repos, die Flotte, ein
    Produktionssystem, ein fremdes Konto.
 3. **Kostet es Geld, ein Konto, eine Identität oder eine Berechtigung?**
-4. **Trägt ein vorhandener Maßstab die Entscheidung?** Steht in Auftrag, Charta,
-   Beitragsregeln oder `policy.yml` ein Satz, aus dem sie folgt?
+4. **Trägt ein vorhandener Maßstab die Entscheidung?** Steht im Auftrag, im
+   Abschnitt `Projekteigenes` des Repos, in den Beitragsregeln oder in
+   `policy.yml` ein Satz, aus dem sie folgt?
 5. **Gibt es einen vertretbaren Default?** Eine Option, mit der weitergearbeitet
    werden kann, wenn keine Antwort kommt, ohne 1 bis 3 zu verletzen.
 
