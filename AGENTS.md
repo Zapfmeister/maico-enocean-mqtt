@@ -1,4 +1,4 @@
-<!-- ciguard:beitragsregeln v5 — zentral gepflegt, nicht lokal ändern -->
+<!-- ciguard:beitragsregeln v7 — zentral gepflegt, nicht lokal ändern -->
 
 ## Beitragsregeln
 
@@ -64,8 +64,35 @@ sei eine Ausnahme, fragt vorher.
 Kein Secret gelangt im Klartext in ein Repo — auch nicht in einem Beispiel,
 einem Kommentar oder einer Plandatei. Laufzeit-Werte eines Stacks gehören per
 `sops secrets.enc.yaml` in die verschlüsselte Datei des Repos; Zugangsdaten,
-die nur die CI selbst braucht, gehören als `protected`+`masked` CI/CD-Variable
-in GitLab. Wer unsicher ist, nimmt `sops` — das ist nie falsch.
+die nur die CI selbst braucht, gehören als `protected`+`masked_and_hidden`
+CI/CD-Variable in GitLab. Wer unsicher ist, nimmt `sops` — das ist nie falsch.
+
+`masked` allein genügt dafür nicht. Es schwärzt den Wert im Job-Log und sonst
+nirgends: `GET /groups/:id/variables` gibt ihn im Klartext heraus, an jeden,
+der die Gruppe lesen darf. Erst `masked_and_hidden` nimmt ihn aus den
+API-Antworten — und das geht ausschließlich beim Anlegen. Ein `PUT` mit diesem
+Feld antwortet mit 200 und ändert nichts; ein lautloser Nulleffekt, der wie
+Erfolg aussieht. Eine bestehende Variable umzustellen heißt deshalb: neu
+anlegen und die alte löschen.
+
+Und zwar in dieser Reihenfolge. Wer eine Variable ersetzt, legt die neue
+zuerst an — unter einem Zwischennamen, wenn der Schlüssel derselbe bleiben
+soll —, prüft das Ergebnis und löscht die alte erst danach. Ein Skript, das
+löscht, weil die Zeile davor gelaufen ist, löscht auch dann, wenn das Anlegen
+mit 400 gescheitert war: der Fehler stand im Ergebnis, die nächste Zeile hat
+nicht hingesehen. Dass in so einem Fall nichts verlorengeht, ist Zufall, und
+Zufall ist keine Zusicherung.
+
+Fürs Lesen gilt die Regel eine Stufe früher: **Secrets werden nicht
+abgefragt.** Es genügt nicht, keinen Wert auszugeben — ein Wert, den eine
+ungefilterte Antwort durch die Pipeline getragen hat, ist heraus, auch wenn
+ihn niemand gedruckt hat. Wer wissen will, ob eine Variable existiert, nimmt
+den Einzel-Endpunkt `GET /groups/:id/variables/:key` und liest nur den
+Statuscode; 200 und 404 beantworten die Frage, ohne dass ein Byte des Werts
+irgendwo landet. Der Listen-Endpunkt bleibt liegen, solange ein Einzelabruf
+reicht: gefragt ist eine Variable, geantwortet wird mit dem Bestand der ganzen
+Gruppe. Und wer einen Wert wirklich braucht, leitet ihn ohne Umweg über die
+Ausgabe in eine Datei und löscht sie danach.
 
 Ein Wert, der versehentlich im Klartext committet wurde, wird nicht
 stillschweigend gelöscht: er wird verlagert und der Vorgang im Merge-Request
@@ -117,10 +144,25 @@ Befehle stehen in `docs/flows/rueckkanal.md` in `ai-central/ci-templates`.
 
 ### Wenn die Prüfung im Weg steht
 
-Der Ausweg ist da, weil ein Urteil falsch sein kann: Label
-`ciguard:ignorieren` oder Trailer `Ciguard-Ignoriert: <Grund>`. Beides wird
-flottenweit erfasst und nachgeprüft. Der Trailer trägt den Grund, das Label
-nicht — wer nur das Label setzt, hinterlässt eine Ausnahme, die niemand
-beurteilen kann.
+Der Ausweg ist da, weil ein Urteil falsch sein kann. **Er trägt einen Bezug:**
+Trailer `Ciguard-Ignoriert[<kategorie>]: <Grund>` oder Label
+`ciguard:ignorieren:<kategorie>`. Die Kategorie ist der Name, unter dem die
+Prüfung meldet — `doc-freshness`, `auftraege`, `auftragstreue`.
+
+Ohne Bezug (`Ciguard-Ignoriert: <Grund>`, Label `ciguard:ignorieren`) gilt der
+Ausweg weiterhin für die ganze `auftraege`-Familie: `ciguard:auftraege` **und**
+`ciguard:auftragstreue`. Das ist bequem und selten gemeint. Wer eine Prüfung
+stillstellen will, hat regelmäßig eine bestimmte im Sinn und legt ohne Bezug
+auch die Nachbarn still, ohne es zu erfahren — genau so geschehen an
+`ai-central/AILab` !28.
+
+**Wo der Ausweg greift, sagt die Meldung, die ihn anbietet.** Nicht jede
+Kategorie lässt sich so stillstellen: die zentrale `policy.yml` gibt einzeln
+frei, welche es dürfen, und `secret-scanning` gehört nicht dazu. Ein Ausweg,
+der hier nichts bewirkt, steht im Bericht — er verschwindet nicht stillschweigend.
+
+Beides wird flottenweit erfasst und nachgeprüft, und der Bericht nennt, **was**
+übergangen wurde. Der Trailer trägt den Grund, das Label nicht — wer nur das
+Label setzt, hinterlässt eine Ausnahme, die niemand beurteilen kann.
 
 <!-- /ciguard:beitragsregeln -->
