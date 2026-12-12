@@ -34,6 +34,7 @@ class MqttConfig:
     password: str = ""
     topic_prefix: str = "maico"
     ha_discovery_prefix: str = "homeassistant"
+    ha_status_topic: str = "homeassistant/status"  # HA birth/will topic
     client_id: str = ""  # blank → a unique id is generated per process
 
 
@@ -121,6 +122,7 @@ class AppConfig:
                 "password": self.mqtt.password,
                 "topic_prefix": self.mqtt.topic_prefix,
                 "ha_discovery_prefix": self.mqtt.ha_discovery_prefix,
+                "ha_status_topic": self.mqtt.ha_status_topic,
                 "client_id": self.mqtt.client_id,
             },
             "enocean": {
@@ -203,6 +205,7 @@ def load_config(path: str | None = None) -> AppConfig:
         password=os.environ.get("MQTT_PASSWORD", mqtt_raw.get("password", "")),
         topic_prefix=mqtt_raw.get("topic_prefix", "maico"),
         ha_discovery_prefix=mqtt_raw.get("ha_discovery_prefix", "homeassistant"),
+        ha_status_topic=mqtt_raw.get("ha_status_topic", "homeassistant/status"),
         client_id=os.environ.get("MAICO_MQTT_CLIENT_ID", mqtt_raw.get("client_id", "")),
     )
 

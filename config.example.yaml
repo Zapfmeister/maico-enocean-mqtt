@@ -5,6 +5,9 @@ mqtt:
   password: "your_password"
   topic_prefix: "maico"
   ha_discovery_prefix: "homeassistant"
+  # HA publishes "online" here on every start; the bridge then re-announces
+  # its discovery. Must match the birth topic of HA's MQTT integration.
+  ha_status_topic: "homeassistant/status"
 
 enocean:
   device: "/dev/serial/by-id/usb-EnOcean_GmbH_USB_300_DE_XXXXXXXX-if00-port0"
