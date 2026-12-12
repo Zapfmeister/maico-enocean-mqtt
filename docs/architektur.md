@@ -1,6 +1,6 @@
 # Architecture
 
-Entry page for the MAICO EnOcean MQTT bridge. For setup, configuration and the Home Assistant entities see the [README](../README.md). The wire protocol is described in [`MAICO_ENOCEAN_PROTOCOL.md`](../MAICO_ENOCEAN_PROTOCOL.md).
+Entry page for the MAICO EnOcean MQTT bridge. For setup, configuration and the Home Assistant entities see the [README](../README.md). The wire protocol (MSC telegram types) is documented in the docstring of [`src/maico_protocol.py`](../src/maico_protocol.py).
 
 The bridge connects MAICO PP 45 RC ventilation units to Home Assistant. It reads and writes EnOcean telegrams through a USB 300 DE transceiver and exposes the devices over MQTT with Home Assistant MQTT Discovery. A small web UI runs in the same process.
 
