@@ -1,4 +1,4 @@
-<!-- ciguard:beitragsregeln v7 — zentral gepflegt, nicht lokal ändern -->
+<!-- ciguard:beitragsregeln v8 — zentral gepflegt, nicht lokal ändern -->
 
 ## Beitragsregeln
 
@@ -58,6 +58,16 @@ sei eine Ausnahme, fragt vorher.
 * Keine `Co-Authored-By`-Zeilen und keine Werkzeug-Trailer in Commit-Messages.
 * Gemergt wird, wenn die Pipeline grün ist und das Review abgeschlossen —
   nicht auf Verdacht.
+* **Ausnahme für das gitlab-gate von `ai-central/hermes-setup`.** Das Gate
+  darf Merge-Requests von `hermine-bot` und `claude-local` ohne weiteres
+  Review mergen, wenn sie kein Draft sind, die Pipeline grün ist und alle
+  Prüfungen des Gates bestehen. Ein Review außerhalb der Pipeline wartet es
+  nicht ab. Wer einen solchen Merge-Request aus dem Draft nimmt, gibt ihn
+  damit zum Merge frei. GZ hat das in `ai-central/hermes-setup#57`
+  entschieden. Nur auf sein Ja mergt das Gate in Projekten seiner Sperrliste
+  (steht in der `AGENTS.md` von hermes-setup) und Merge-Requests, die die
+  CI-Definition ändern (`.gitlab-ci.yml`, `.gitlab/` oder den
+  `ci_config_path` des Projekts).
 
 ### Secrets
 

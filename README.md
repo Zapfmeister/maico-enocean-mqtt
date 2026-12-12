@@ -27,6 +27,8 @@ This project reverse-engineers the MAICO MSC protocol (EnOcean RORG 0xD1, functi
                         [Home Assistant]
 ```
 
+For the component overview and module responsibilities see [`docs/architektur.md`](docs/architektur.md).
+
 ## Requirements
 
 - **EnOcean USB 300 DE** transceiver (connected via USB)
@@ -244,7 +246,7 @@ A few settings have no environment override and are set only in `config.yaml`:
 
 ## Protocol Documentation
 
-The MAICO MSC protocol is documented in detail in [`MAICO_ENOCEAN_PROTOCOL.md`](MAICO_ENOCEAN_PROTOCOL.md). This includes:
+The MAICO MSC protocol is documented in [`src/maico_protocol.py`](src/maico_protocol.py). This includes:
 
 - MSC telegram structure (27 10 status, 27 20 control, 27 30/40 pairing, 27 00 sync)
 - Level byte encoding table
