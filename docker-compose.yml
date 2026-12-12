@@ -4,7 +4,7 @@
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 services:
   maico-bridge:
-    image: ghcr.io/zapfmeister/maico-enocean-mqtt:0.2.6@sha256:0c0784419ae779efdc6e588b850d875cf35bc3296db2c079d5d88e75dafaa3e6
+    image: ghcr.io/zapfmeister/maico-enocean-mqtt:0.2.7
     container_name: maico-enocean-bridge
     restart: unless-stopped
     ports:
