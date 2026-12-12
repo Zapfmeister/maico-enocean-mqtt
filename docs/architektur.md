@@ -27,6 +27,33 @@ graph LR
 
 Data flow in short: radio telegrams arrive over the serial layer, `main.py` decodes them with the MSC protocol module and updates the device table. State changes are published through the MQTT client. Commands from Home Assistant or the web UI travel the other way, are marshalled onto the asyncio loop and sent as MSC telegrams.
 
+## Flows
+
+```mermaid
+sequenceDiagram
+    participant HA as Home Assistant
+    participant MQ as mqtt_client.py
+    participant B as main.py (bridge)
+    participant P as maico_protocol.py
+    participant S as enocean_serial.py
+    participant U as PP 45 RC unit
+
+    HA->>MQ: publish maico/<device>/set/percentage
+    MQ->>B: dispatch(set_level) onto the asyncio loop
+    B->>P: build_set_level (MSC 27 20)
+    P-->>B: telegram bytes
+    B->>S: send
+    S->>U: EnOcean radio
+    U-->>S: status report (MSC 27 10)
+    S-->>B: packet
+    B->>P: parse_msc_telegram
+    B->>B: update DeviceTable state
+    B->>MQ: publish_state
+    MQ-->>HA: retained state topics
+```
+
+The MQTT callbacks run on the paho network thread. `dispatch()` in `main.py` hands every command to the asyncio loop, so bridge state and serial sends are only touched from one thread. On every (re)connect the MQTT client publishes the bridge status as online, re-publishes the Home Assistant discovery configs and subscribes to the command topics.
+
 ## Modules
 
 | Module | Responsibility |
@@ -48,6 +75,6 @@ Data flow in short: radio telegrams arrive over the serial layer, `main.py` deco
 - Container: [`Dockerfile`](../Dockerfile), [`docker-compose.yml`](../docker-compose.yml), and `config.json` / `run.sh` for the Home Assistant add-on.
 - Tests: [`tests/`](../tests), run with `pytest`.
 
-## Flows
+## Pairing
 
-There are no separate flow documents yet. The pairing procedure is described in the README and in the docstring of [`src/teach_in.py`](../src/teach_in.py).
+The pairing procedure is described in the README and in the docstring of [`src/teach_in.py`](../src/teach_in.py).

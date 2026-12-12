@@ -27,6 +27,8 @@ This project reverse-engineers the MAICO MSC protocol (EnOcean RORG 0xD1, functi
                         [Home Assistant]
 ```
 
+For the component overview and module responsibilities see [`docs/architektur.md`](docs/architektur.md).
+
 ## Requirements
 
 - **EnOcean USB 300 DE** transceiver (connected via USB)
