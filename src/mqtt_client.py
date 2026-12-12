@@ -210,6 +210,7 @@ class MqttClient:
             self._publish_availability("online")
             self._publish_all_discovery()
             self._subscribe_commands()
+            self._subscribe_ha_status()
         else:
             logger.error("MQTT connection failed: %s", rc)
 
@@ -230,6 +231,17 @@ class MqttClient:
         prefix = self.config.mqtt.topic_prefix
 
         logger.debug("MQTT rx: %s = %s", topic, payload)
+
+        # HA birth message: a restarted HA has no discovery for us. Our own
+        # broker connection did not drop, so _on_connect never fires for it.
+        # Publishing is thread-safe in paho, so no dispatch() needed here.
+        # "offline" is HA's will and is ignored.
+        if topic == self.config.mqtt.ha_status_topic:
+            if payload.strip().lower() == "online":
+                logger.info("Home Assistant came online, re-announcing discovery")
+                self._publish_availability("online")
+                self._publish_all_discovery()
+            return
 
         for device in self.config.devices:
             dt = f"{prefix}/{device.name}"
@@ -785,6 +797,13 @@ class MqttClient:
             },
         }
         self._client.publish(f"{ha}/sensor/{uid}/config", json.dumps(payload), retain=True)
+
+    def _subscribe_ha_status(self) -> None:
+        if not self._client:
+            return
+        topic = self.config.mqtt.ha_status_topic
+        self._client.subscribe(topic)
+        logger.info("Subscribed: %s", topic)
 
     def _subscribe_commands(self) -> None:
         if not self._client:
