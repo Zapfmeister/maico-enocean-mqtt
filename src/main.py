@@ -53,12 +53,13 @@ logger = logging.getLogger(__name__)
 def _comparable(state: VentilationState) -> tuple[VentilationMode, int]:
     """Reduce a state to what the unit reports back, so desired and reported compare.
 
-    Boost runs as summer level 5. Sleep reports level 0 under either sleep mode.
-    Level 0 otherwise reports as off."""
+    Boost runs as summer level 5. Sleep runs at level 0: the poll sends it as plain
+    level 0, so the unit reports off or either sleep variant. Every level 0 state
+    therefore compares as off."""
     if state.mode == VentilationMode.BOOST:
         return VentilationMode.SUMMER, 5
     if state.mode in (VentilationMode.SLEEP_HEAT, VentilationMode.SLEEP_SUMMER):
-        return VentilationMode.SLEEP_HEAT, 0
+        return VentilationMode.OFF, 0
     if state.fan_level == 0:
         return VentilationMode.OFF, 0
     return state.mode, state.fan_level
@@ -522,14 +523,6 @@ class MaicoMqttBridge:
         # Always respond with status report so the RLS knows we're alive
         self._send_rls_status_report(state)
 
-        if not self.config.rls_global_sync:
-            logger.info("RLS → level=%d (sync disabled)", state.fan_level)
-            # The RLS may be paired with units directly: yield to it, so the poll
-            # adopts what the units report instead of overriding the RLS.
-            self.devices.desired.clear()
-            self.devices.desired_mismatch.clear()
-            return
-
         # Change Detection — only react on actual changes
         last = self._last_rls_state
         if last and last.fan_level == state.fan_level and last.mode == state.mode:
@@ -538,6 +531,14 @@ class MaicoMqttBridge:
         self._last_rls_state = VentilationState(
             mode=state.mode, fan_level=state.fan_level
         )
+
+        if not self.config.rls_global_sync:
+            logger.info("RLS → level=%d (sync disabled)", state.fan_level)
+            # The RLS may be paired with units directly: yield to it, so the poll
+            # adopts what the units report instead of overriding the RLS.
+            self.devices.desired.clear()
+            self.devices.desired_mismatch.clear()
+            return
 
         logger.info("RLS change: level=%d mode=%s → syncing all devices",
                      state.fan_level, state.mode.value)

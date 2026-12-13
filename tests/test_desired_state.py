@@ -15,6 +15,7 @@ HE = VentilationMode.HEAT_EXCHANGER
 SUMMER = VentilationMode.SUMMER
 
 # 27 10 stufe bytes
+STUFE_OFF = 0x00
 STUFE_HE_2 = 0x02
 STUFE_SUMMER_2 = 0x0A
 STUFE_SUMMER_3 = 0x0B
@@ -197,7 +198,21 @@ def test_sleep_report_matches_desired_sleep(caplog):
     asyncio.run(scenario())
 
 
-def test_rls_compares_against_desired_not_reported(monkeypatch):
+def test_sleep_reported_as_off_matches_desired_sleep(caplog):
+    """The poll sends sleep as plain HE level 0, so the unit then reports OFF."""
+    async def scenario() -> None:
+        b = make_bridge([("bad", BAD)])
+        b.set_level("bad", 2)
+        b.set_mode("bad", VentilationMode.SLEEP_HEAT)
+        caplog.set_level(logging.INFO, logger="src.main")
+        report(b, STUFE_OFF)
+        assert not [r for r in caplog.records if r.levelno == logging.WARNING]
+        b.timers.cancel("bad")
+
+    asyncio.run(scenario())
+
+
+def test_rls_compares_against_desired_not_reported():
     b = make_bridge([("bad", BAD)], rls_global_sync=True)
     b.set_mode("bad", HE)
     b.set_level("bad", 2)
@@ -232,6 +247,24 @@ def test_rls_command_without_global_sync_clears_desired():
 
     b._handle_packet(cmd_pkt(rls, BASE_STR, 0xE4))
     assert b.devices.desired == {}
+
+
+def test_repeated_rls_broadcast_without_global_sync_keeps_desired():
+    """The RLS repeats its broadcast periodically. Only a change yields to it,
+    otherwise every repeat would wipe desired and bring back issue #42."""
+    rls = "05123456"
+    b = make_bridge([("bad", BAD)], rls_id=rls, rls_global_sync=False)
+    b.set_level("bad", 2)
+    b._handle_packet(cmd_pkt(rls, BASE_STR, 0xE4))  # RLS change: yield
+    assert b.devices.desired == {}
+
+    b.set_mode("bad", HE)
+    b.set_level("bad", 3)
+    b.serial.sent.clear()
+    b._handle_packet(cmd_pkt(rls, BASE_STR, 0xE4))  # same broadcast again
+    assert "bad" in b.devices.desired
+    assert b._poll_target("bad") == (3, HE)
+    assert len(b.serial.sent) == 1, "status report to the RLS still goes out"
 
 
 def test_rls_command_with_global_sync_keeps_desired_of_commanded_devices():
