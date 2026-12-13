@@ -15,11 +15,11 @@ HE = VentilationMode.HEAT_EXCHANGER
 SUMMER = VentilationMode.SUMMER
 
 # 27 10 stufe bytes
-STUFE_OFF = 0x00
-STUFE_HE_2 = 0x02
-STUFE_SUMMER_2 = 0x0A
-STUFE_SUMMER_3 = 0x0B
-STUFE_SLEEP_HEAT = 0x40
+LEVEL_BYTE_OFF = 0x00
+LEVEL_BYTE_HE_2 = 0x02
+LEVEL_BYTE_SUMMER_2 = 0x0A
+LEVEL_BYTE_SUMMER_3 = 0x0B
+LEVEL_BYTE_SLEEP_HEAT = 0x40
 
 
 def poll_once(b: main.MaicoMqttBridge, monkeypatch) -> list[int]:
@@ -44,7 +44,7 @@ def test_poll_sends_desired_mode_after_wrong_report(monkeypatch):
     b.set_mode("bad", SUMMER)
     b.set_level("bad", 2)
     b.set_mode("bad", HE)
-    report(b, STUFE_SUMMER_2)  # the HE telegram was lost
+    report(b, LEVEL_BYTE_SUMMER_2)  # the HE telegram was lost
 
     assert b._states["bad"].mode == SUMMER  # reported state stays the truth
     assert b._poll_target("bad") == (2, HE)
@@ -55,7 +55,7 @@ def test_set_level_after_wrong_report_keeps_desired_mode():
     b = make_bridge([("bad", BAD)])
     b.set_mode("bad", HE)
     b.set_level("bad", 2)
-    report(b, STUFE_SUMMER_2)
+    report(b, LEVEL_BYTE_SUMMER_2)
 
     b.serial.sent.clear()
     b.set_level("bad", 3)
@@ -65,7 +65,7 @@ def test_set_level_after_wrong_report_keeps_desired_mode():
 def test_set_mode_after_wrong_report_keeps_desired_level():
     b = make_bridge([("bad", BAD)])
     b.set_level("bad", 4)
-    report(b, STUFE_SUMMER_2)
+    report(b, LEVEL_BYTE_SUMMER_2)
 
     b.serial.sent.clear()
     b.set_mode("bad", SUMMER)
@@ -75,7 +75,7 @@ def test_set_mode_after_wrong_report_keeps_desired_level():
 def test_set_power_reads_level_from_desired():
     b = make_bridge([("bad", BAD)])
     b.set_level("bad", 4)
-    report(b, STUFE_HE_2)
+    report(b, LEVEL_BYTE_HE_2)
 
     b.serial.sent.clear()
     b.set_power("bad", True)
@@ -86,7 +86,7 @@ def test_never_commanded_device_follows_reported_state(monkeypatch):
     b = make_bridge([("bad", BAD)])
     # Before the first report: probe with safe defaults, as before.
     assert b._poll_target("bad") == (2, HE)
-    report(b, STUFE_SUMMER_3)
+    report(b, LEVEL_BYTE_SUMMER_3)
     assert "bad" not in b.devices.desired
     assert b._poll_target("bad") == (3, SUMMER)
     assert poll_once(b, monkeypatch) == [0xEB]
@@ -167,20 +167,20 @@ def test_mismatch_warning_logged_once_per_transition(caplog):
     b.set_level("bad", 2)
     caplog.set_level(logging.INFO, logger="src.main")
 
-    report(b, STUFE_SUMMER_2)
-    report(b, STUFE_SUMMER_2)
-    report(b, STUFE_SUMMER_2)
+    report(b, LEVEL_BYTE_SUMMER_2)
+    report(b, LEVEL_BYTE_SUMMER_2)
+    report(b, LEVEL_BYTE_SUMMER_2)
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1
 
     caplog.clear()
-    report(b, STUFE_HE_2)
-    report(b, STUFE_HE_2)
+    report(b, LEVEL_BYTE_HE_2)
+    report(b, LEVEL_BYTE_HE_2)
     assert not [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len([r for r in caplog.records if "matches desired" in r.getMessage()]) == 1
 
     caplog.clear()
-    report(b, STUFE_SUMMER_2)  # new transition into mismatch
+    report(b, LEVEL_BYTE_SUMMER_2)  # new transition into mismatch
     assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
 
 
@@ -191,7 +191,7 @@ def test_sleep_report_matches_desired_sleep(caplog):
         b.set_mode("bad", VentilationMode.SLEEP_SUMMER)
         caplog.set_level(logging.INFO, logger="src.main")
         # The unit reports its own sleep variant; level 0 vs level 0 is no mismatch.
-        report(b, STUFE_SLEEP_HEAT)
+        report(b, LEVEL_BYTE_SLEEP_HEAT)
         assert not [r for r in caplog.records if r.levelno == logging.WARNING]
         b.timers.cancel("bad")
 
@@ -205,7 +205,7 @@ def test_sleep_reported_as_off_matches_desired_sleep(caplog):
         b.set_level("bad", 2)
         b.set_mode("bad", VentilationMode.SLEEP_HEAT)
         caplog.set_level(logging.INFO, logger="src.main")
-        report(b, STUFE_OFF)
+        report(b, LEVEL_BYTE_OFF)
         assert not [r for r in caplog.records if r.levelno == logging.WARNING]
         b.timers.cancel("bad")
 
@@ -216,7 +216,7 @@ def test_rls_compares_against_desired_not_reported():
     b = make_bridge([("bad", BAD)], rls_global_sync=True)
     b.set_mode("bad", HE)
     b.set_level("bad", 2)
-    report(b, STUFE_SUMMER_2)  # reported summer, desired HE
+    report(b, LEVEL_BYTE_SUMMER_2)  # reported summer, desired HE
 
     b.serial.sent.clear()
     b._rls_apply("bad", VentilationState(mode=SUMMER, fan_level=2))
@@ -231,7 +231,7 @@ def test_rls_sync_all_compares_against_desired(monkeypatch):
     b = make_bridge([("bad", BAD)], rls_global_sync=True)
     b.set_mode("bad", HE)
     b.set_level("bad", 2)
-    report(b, STUFE_SUMMER_2)
+    report(b, LEVEL_BYTE_SUMMER_2)
 
     b.serial.sent.clear()
     asyncio.run(b._rls_sync_all(VentilationState(mode=SUMMER, fan_level=2)))
