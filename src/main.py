@@ -14,6 +14,7 @@ import os
 import signal
 import sys
 import time
+from dataclasses import replace
 
 from . import __version__
 
@@ -47,6 +48,22 @@ from .mqtt_client import MqttClient
 from .timers import TimerManager
 
 logger = logging.getLogger(__name__)
+
+
+def _comparable(state: VentilationState) -> tuple[VentilationMode, int]:
+    """Reduce a state to what the unit reports back, so desired and reported compare.
+
+    Boost runs as summer level 5. Sleep runs at level 0: the poll sends it as plain
+    level 0, so the unit reports off or either sleep variant. Every level 0 state
+    therefore compares as off."""
+    if state.mode == VentilationMode.BOOST:
+        return VentilationMode.SUMMER, 5
+    if state.mode in (VentilationMode.SLEEP_HEAT, VentilationMode.SLEEP_SUMMER):
+        return VentilationMode.OFF, 0
+    if state.fan_level == 0:
+        return VentilationMode.OFF, 0
+    return state.mode, state.fan_level
+
 
 # Seconds between consecutive EnOcean sends during an RLS global-sync. Firing all
 # device commands back-to-back collides on the radio (~50-150 ms airtime each) so
@@ -207,6 +224,56 @@ class MaicoMqttBridge:
             if master and master != device_name:
                 return master
         return device_name
+
+    def _commanded_state(self, name: str) -> VentilationState | None:
+        """What the bridge last commanded, else what the unit reported (else None).
+
+        Command paths derive the next telegram from this, so a wrong report does
+        not leak its mode or level into the next command."""
+        return self.devices.desired.get(name) or self._states.get(name)
+
+    def _remember_desired(self, name: str, state: VentilationState) -> None:
+        """Store a copy of the state just commanded. Never the object in _states,
+        so reports and sync telegrams cannot change it."""
+        self.devices.desired[name] = replace(state)
+
+    def _poll_target(self, name: str) -> tuple[int, VentilationMode]:
+        """(level, mode) the poll telegram for this device carries."""
+        ds = self._device_status.get(name)
+        is_slave = ds is not None and ds.detected_role == "slave"
+        desired = None if is_slave else self.devices.desired.get(name)  # slaves mirror their master
+        if desired is None and name not in self._state_known:
+            # No state known yet — send a probe poll with safe defaults
+            # so the device responds with 27 10 and we learn its state
+            current = self._states.get(name, VentilationState())
+            return (current.fan_level if current.fan_level > 0 else 2), VentilationMode.HEAT_EXCHANGER
+
+        current = desired or self._states.get(name, VentilationState())
+        if current.mode == VentilationMode.BOOST:
+            mode = VentilationMode.SUMMER  # Boost = Durchluft
+        elif current.mode in (VentilationMode.HEAT_EXCHANGER, VentilationMode.SUMMER):
+            mode = current.mode
+        else:
+            mode = VentilationMode.HEAT_EXCHANGER
+        return current.fan_level, mode
+
+    def _check_desired_match(self, name: str, reported: VentilationState) -> None:
+        """Log once when a report starts to differ from desired, once when it matches again."""
+        desired = self.devices.desired.get(name)
+        if desired is None:
+            self.devices.desired_mismatch.discard(name)
+            return
+        mismatch = _comparable(desired) != _comparable(reported)
+        was_mismatch = name in self.devices.desired_mismatch
+        if mismatch and not was_mismatch:
+            self.devices.desired_mismatch.add(name)
+            logger.warning("%s reports %s level %d, but we want %s level %d",
+                           name, reported.mode.value, reported.fan_level,
+                           desired.mode.value, desired.fan_level)
+        elif was_mismatch and not mismatch:
+            self.devices.desired_mismatch.discard(name)
+            logger.info("%s report matches desired state again (%s level %d)",
+                        name, reported.mode.value, reported.fan_level)
 
     def record_event(self, category: str, key: str, *, device: str | None = None,
                      source: str | None = None, **kw) -> None:
@@ -384,6 +451,7 @@ class MaicoMqttBridge:
             self._states[name] = state
             self._state_known.add(name)
             self.mqtt.publish_state(name, state)
+            self._check_desired_match(name, state)
 
             # A slave physically mirrors the master's mode and fan level (its
             # airflow runs opposite, tracked separately via 27 00 sync). Mirror
@@ -455,10 +523,6 @@ class MaicoMqttBridge:
         # Always respond with status report so the RLS knows we're alive
         self._send_rls_status_report(state)
 
-        if not self.config.rls_global_sync:
-            logger.info("RLS → level=%d (sync disabled)", state.fan_level)
-            return
-
         # Change Detection — only react on actual changes
         last = self._last_rls_state
         if last and last.fan_level == state.fan_level and last.mode == state.mode:
@@ -467,6 +531,14 @@ class MaicoMqttBridge:
         self._last_rls_state = VentilationState(
             mode=state.mode, fan_level=state.fan_level
         )
+
+        if not self.config.rls_global_sync:
+            logger.info("RLS → level=%d (sync disabled)", state.fan_level)
+            # The RLS may be paired with units directly: yield to it, so the poll
+            # adopts what the units report instead of overriding the RLS.
+            self.devices.desired.clear()
+            self.devices.desired_mismatch.clear()
+            return
 
         logger.info("RLS change: level=%d mode=%s → syncing all devices",
                      state.fan_level, state.mode.value)
@@ -493,7 +565,7 @@ class MaicoMqttBridge:
 
     def _rls_apply(self, name: str, state: VentilationState) -> None:
         """Apply one device's RLS target: mode first (if changed), then level."""
-        current = self._states.get(name)
+        current = self._commanded_state(name)
         if state.mode in (VentilationMode.HEAT_EXCHANGER, VentilationMode.SUMMER) \
                 and (not current or current.mode != state.mode):
             self.set_mode(name, state.mode, source="rls")
@@ -510,7 +582,7 @@ class MaicoMqttBridge:
             if not first:
                 await asyncio.sleep(RLS_SYNC_STAGGER)
             first = False
-            current = self._states.get(device.name)
+            current = self._commanded_state(device.name)
             if state.mode in (VentilationMode.HEAT_EXCHANGER, VentilationMode.SUMMER) \
                     and (not current or current.mode != state.mode):
                 self.set_mode(device.name, state.mode, source="rls")
@@ -609,6 +681,9 @@ class MaicoMqttBridge:
                 logger.info("Detected: %s (%s) is slave of %s (%s)",
                             dest_name, dest_str,
                             sender_name or "unknown", sender_str)
+                # A slave mirrors its master and is never addressed directly.
+                self.devices.desired.pop(dest_name, None)
+                self.devices.desired_mismatch.discard(dest_name)
                 self.mqtt.publish_connection_status(dest_name, ds)
 
         # Re-shape HA discovery if a role just changed (cheap no-op otherwise).
@@ -724,11 +799,13 @@ class MaicoMqttBridge:
 
         level = max(0, min(5, level))
         current = self._states.get(device_name, VentilationState())
-        # Restore saved mode if coming from boost/sleep, otherwise preserve current
+        base = self._commanded_state(device_name) or current
+        # Restore saved mode if coming from boost/sleep, otherwise preserve the
+        # desired mode (not a possibly wrong reported one)
         if saved and saved.mode in (VentilationMode.HEAT_EXCHANGER, VentilationMode.SUMMER):
             mode = saved.mode
-        elif current.mode in (VentilationMode.HEAT_EXCHANGER, VentilationMode.SUMMER):
-            mode = current.mode
+        elif base.mode in (VentilationMode.HEAT_EXCHANGER, VentilationMode.SUMMER):
+            mode = base.mode
         else:
             mode = VentilationMode.HEAT_EXCHANGER
         if level == 0:
@@ -741,6 +818,7 @@ class MaicoMqttBridge:
         current.fan_level = level
         current.mode = mode
         self._states[device_name] = current
+        self._remember_desired(device_name, current)
         self.mqtt.publish_state(device_name, current)
         logger.info("Set %s to level %d (%s)", device_name, level, mode.value)
         # RLS syncs every device at once; log one summary event for it instead
@@ -756,7 +834,7 @@ class MaicoMqttBridge:
 
     def set_power(self, device_name: str, on: bool, source: str = "system") -> bool:
         if on:
-            current = self._states.get(device_name, VentilationState())
+            current = self._commanded_state(device_name) or VentilationState()
             level = current.fan_level if current.fan_level > 0 else 1
             return self.set_level(device_name, level, source=source)
         else:
@@ -784,14 +862,15 @@ class MaicoMqttBridge:
             return True
 
         current = self._states.get(device_name, VentilationState())
+        base = self._commanded_state(device_name) or current
 
         # Cancel any existing timer for this device
         self._cancel_mode_timer(device_name)
 
         if mode == VentilationMode.BOOST:
-            # Save current state for restore, then set level 5 in summer mode (Durchluft)
-            self._saved_states[device_name] = VentilationState(
-                mode=current.mode, fan_level=current.fan_level, direction=current.direction)
+            # Save current state for restore, then set level 5 in summer mode (Durchluft).
+            # A second boost/sleep while a timer runs keeps the original pre-timer state.
+            self._saved_states.setdefault(device_name, replace(base))
             base_mode = VentilationMode.SUMMER
             level = 5
             device_id = str_to_id(device.device_id)
@@ -802,9 +881,8 @@ class MaicoMqttBridge:
             self._start_mode_timer(device_name, self.BOOST_DURATION)
 
         elif mode in (VentilationMode.SLEEP_HEAT, VentilationMode.SLEEP_SUMMER):
-            # Save current state, then activate sleep
-            self._saved_states[device_name] = VentilationState(
-                mode=current.mode, fan_level=current.fan_level, direction=current.direction)
+            # Save current state, then activate sleep (keeps an existing pre-timer state)
+            self._saved_states.setdefault(device_name, replace(base))
             device_id = str_to_id(device.device_id)
             data, optional = build_set_level(self.serial.base_id, device_id, 0, mode)
             self.serial.send(data, optional)
@@ -816,7 +894,7 @@ class MaicoMqttBridge:
         else:
             # Normal mode switch (heat_exchanger/summer) — clear saved state
             self._saved_states.pop(device_name, None)
-            level = current.fan_level if current.fan_level > 0 else 1
+            level = base.fan_level if base.fan_level > 0 else 1
             device_id = str_to_id(device.device_id)
             data, optional = build_set_level(self.serial.base_id, device_id, level, mode)
             self.serial.send(data, optional)
@@ -824,6 +902,7 @@ class MaicoMqttBridge:
             current.fan_level = level
 
         self._states[device_name] = current
+        self._remember_desired(device_name, current)
         self.mqtt.publish_state(device_name, current)
         logger.info("Set %s mode to %s (level %d)", device_name, mode.value, level)
         if source != "rls":
@@ -927,20 +1006,7 @@ class MaicoMqttBridge:
                                      device.name, device.device_id)
                         continue
 
-                    current = self._states.get(device.name, VentilationState())
-                    if device.name not in self._state_known:
-                        # No state known yet — send a probe poll with safe defaults
-                        # so the device responds with 27 10 and we learn its state
-                        mode = VentilationMode.HEAT_EXCHANGER
-                        level = current.fan_level if current.fan_level > 0 else 2
-                    else:
-                        level = current.fan_level
-                        if current.mode == VentilationMode.BOOST:
-                            mode = VentilationMode.SUMMER  # Boost = Durchluft
-                        elif current.mode in (VentilationMode.HEAT_EXCHANGER, VentilationMode.SUMMER):
-                            mode = current.mode
-                        else:
-                            mode = VentilationMode.HEAT_EXCHANGER
+                    level, mode = self._poll_target(device.name)
                     device_id = str_to_id(device.device_id)
                     data, optional = build_set_level(
                         self.serial.base_id, device_id, level, mode

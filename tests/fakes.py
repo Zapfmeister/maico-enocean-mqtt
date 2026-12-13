@@ -73,6 +73,12 @@ class FakeMqtt:
         self.discovery.append(device.name)
         self.discovery_roles[device.name] = role
 
+    def remove_device_discovery(self, device: object) -> None:
+        pass
+
+    def clear_device_topics(self, name: str) -> None:
+        pass
+
 
 def make_bridge(devices=None, base_id=DEFAULT_BASE, rls_id="", rls_global_sync=False):
     """Build a bridge wired to fake serial + mqtt, with device mappings set up."""

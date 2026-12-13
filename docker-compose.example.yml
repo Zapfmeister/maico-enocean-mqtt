@@ -8,7 +8,7 @@
 # src/__init__.py by a test) for reproducible deployments. Bump both together.
 services:
   maico-bridge:
-    image: ghcr.io/zapfmeister/maico-enocean-mqtt:0.2.7@sha256:725ae88b4caadec0f3e9e32a7c5e29c3d6f6726bcb07a88ef39b970b1dc916b5
+    image: ghcr.io/zapfmeister/maico-enocean-mqtt:0.2.8
     container_name: maico-enocean-bridge
     restart: unless-stopped
     ports:

@@ -133,7 +133,12 @@ class DeviceTable:
     """In-memory store of devices, indexed by both EnOcean ID and name."""
 
     def __init__(self) -> None:
+        # states = what the unit last reported (published to HA). desired = what the
+        # bridge last commanded; the poll sends this so a wrong report is not re-sent.
+        # Only the command path (set_level/set_mode) writes it, always as its own copy.
         self.states: dict[str, VentilationState] = {}
+        self.desired: dict[str, VentilationState] = {}
+        self.desired_mismatch: set[str] = set()  # devices whose report differs from desired
         self.status: dict[str, DeviceStatus] = {}
         self.id_to_name: dict[str, str] = {}
         self.name_to_config: dict[str, DeviceConfig] = {}
@@ -154,5 +159,7 @@ class DeviceTable:
         self.id_to_name.pop(self.clean_id(device_id), None)
         self.name_to_config.pop(name, None)
         self.states.pop(name, None)
+        self.desired.pop(name, None)
+        self.desired_mismatch.discard(name)
         self.status.pop(name, None)
         self.state_known.discard(name)

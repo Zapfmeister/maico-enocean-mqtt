@@ -731,6 +731,8 @@ def create_web_app(bridge: "MaicoMqttBridge") -> FastAPI:
             bridge._id_to_name.pop(dev_id, None)
             bridge._name_to_config.pop(device.name, None)
             bridge._states.pop(device.name, None)
+            bridge.devices.desired.pop(device.name, None)
+            bridge.devices.desired_mismatch.discard(device.name)
             bridge._device_status.pop(device.name, None)
             bridge._state_known.discard(device.name)
             bridge.config.remove_device(name)
@@ -768,6 +770,10 @@ def create_web_app(bridge: "MaicoMqttBridge") -> FastAPI:
             state = bridge._states.pop(old_name, None)
             if state:
                 bridge._states[new_internal] = state
+            desired = bridge.devices.desired.pop(old_name, None)
+            if desired:
+                bridge.devices.desired[new_internal] = desired
+            bridge.devices.desired_mismatch.discard(old_name)
             status = bridge._device_status.pop(old_name, None)
             if status:
                 bridge._device_status[new_internal] = status
