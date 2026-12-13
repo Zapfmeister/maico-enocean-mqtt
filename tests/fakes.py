@@ -73,10 +73,10 @@ class FakeMqtt:
         self.discovery.append(device.name)
         self.discovery_roles[device.name] = role
 
-    def remove_device_discovery(self, device):
+    def remove_device_discovery(self, device: object) -> None:
         pass
 
-    def clear_device_topics(self, name):
+    def clear_device_topics(self, name: str) -> None:
         pass
 
 

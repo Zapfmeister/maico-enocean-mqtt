@@ -3,8 +3,9 @@ unit last reported. Otherwise a wrong report (e.g. after a lost telegram) is
 re-sent every poll interval and the unit never gets corrected."""
 import asyncio
 import logging
+from typing import ClassVar
 
-import src.main as main
+from src import main
 from src.maico_protocol import VentilationMode, VentilationState
 from src.web import create_web_app
 from tests.fakes import make_bridge
@@ -14,7 +15,7 @@ BAD = "051EF6BA"
 HE = VentilationMode.HEAT_EXCHANGER
 SUMMER = VentilationMode.SUMMER
 
-# 27 10 stufe bytes
+# 27 10 level bytes
 LEVEL_BYTE_OFF = 0x00
 LEVEL_BYTE_HE_2 = 0x02
 LEVEL_BYTE_SUMMER_2 = 0x0A
@@ -34,8 +35,8 @@ def poll_once(b: main.MaicoMqttBridge, monkeypatch) -> list[int]:
     return [data[3] for data, _optional in b.serial.sent]
 
 
-def report(b: main.MaicoMqttBridge, stufe: int, device: str = BAD) -> None:
-    b._handle_packet(status_pkt(device, BASE_STR, stufe))
+def report(b: main.MaicoMqttBridge, level_byte: int, device: str = BAD) -> None:
+    b._handle_packet(status_pkt(device, BASE_STR, level_byte))
 
 
 def test_poll_sends_desired_mode_after_wrong_report(monkeypatch):
@@ -220,7 +221,7 @@ def test_rls_compares_against_desired_not_reported():
 
     b.serial.sent.clear()
     b._rls_apply("bad", VentilationState(mode=SUMMER, fan_level=2))
-    assert [d[3] for d, _o in b.serial.sent][0] == 0xEA, "summer telegram must go out"
+    assert next(d[3] for d, _o in b.serial.sent) == 0xEA, "summer telegram must go out"
 
 
 def test_rls_sync_all_compares_against_desired(monkeypatch):
@@ -235,7 +236,7 @@ def test_rls_sync_all_compares_against_desired(monkeypatch):
 
     b.serial.sent.clear()
     asyncio.run(b._rls_sync_all(VentilationState(mode=SUMMER, fan_level=2)))
-    assert [d[3] for d, _o in b.serial.sent][0] == 0xEA
+    assert next(d[3] for d, _o in b.serial.sent) == 0xEA
 
 
 def test_rls_command_without_global_sync_clears_desired():
@@ -290,7 +291,7 @@ def test_poll_ignores_desired_of_slave():
 
 def _call_route(app, path: str, method: str, name: str, body: dict | None = None) -> None:
     class _Request:
-        cookies: dict[str, str] = {}
+        cookies: ClassVar[dict[str, str]] = {}
 
         async def json(self) -> dict | None:
             return body
